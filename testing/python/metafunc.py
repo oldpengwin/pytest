@@ -417,13 +417,34 @@ class TestMetafunc:
         option (#5294)."""
         option = "disable_test_id_escaping_and_forfeit_all_rights_to_community_support"
 
-        values: list[tuple[str, Any, str]] = [
+        values: list[tuple[Any, Any, str]] = [
             ("ação", _IdMakerConfig({option: True}), "ação"),
             ("ação", _IdMakerConfig({option: False}), "a\\xe7\\xe3o"),
+            ("a\\b", _IdMakerConfig({option: True}), "a\\b"),
+            ("a\nb", _IdMakerConfig({option: True}), "a\\nb"),
+            ("a\rb\tc", _IdMakerConfig({option: True}), "a\\rb\\tc"),
+            ("c\x1b[31md", _IdMakerConfig({option: True}), "c\\x1b[31md"),
+            ("a\x00b", _IdMakerConfig({option: True}), "a\\x00b"),
+            ("a\u200bb", _IdMakerConfig({option: True}), "a\\u200bb"),
+            (b"\xff", _IdMakerConfig({option: True}), "\\xff"),
+            (b"\xff", _IdMakerConfig({option: False}), "\\xff"),
+            (re.compile("ação\n"), _IdMakerConfig({option: True}), "ação\\n"),
+            (re.compile("ação\n"), _IdMakerConfig({option: False}), "a\\xe7\\xe3o\\n"),
+            (re.compile(b"a\xff"), _IdMakerConfig({option: True}), "a\\xff"),
         ]
         for val, config, expected in values:
             actual = IdMaker([], [], None, None, config, None)._idval(val, "a", 6)
             assert actual == expected
+
+        # bytes in ids= and idfn must be escaped rather than raising TypeError.
+        cfg = cast(Any, _IdMakerConfig({option: True}))
+        bytes_id: Any = b"\xff"
+        assert IdMaker(
+            ("a",), [pytest.param("x")], None, [bytes_id], cfg, None
+        ).make_unique_parameterset_ids() == ["\\xff"]
+        assert IdMaker(
+            ("a",), [pytest.param("x")], lambda _: bytes_id, None, cfg, None
+        ).make_unique_parameterset_ids() == ["\\xff"]
 
     def test_bytes_idval(self) -> None:
         """Unit test for the expected behavior to obtain ids for parametrized
